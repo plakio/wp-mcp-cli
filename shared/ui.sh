@@ -46,6 +46,12 @@ wpmcp_ui_input() {
         wpmcp_error_usage "Missing $prompt. Pass '$flag_hint' as a flag${env_var:+ or set $env_var}."
     fi
     wpmcp_require_gum
+    # gum draws the prompt and the value/placeholder back to back, so the
+    # prompt needs a trailing space or "Type something..." sticks to it.
+    case "$prompt" in
+        *' ') ;;
+        *) prompt="$prompt " ;;
+    esac
     local gum_args=(--prompt "$prompt" --prompt.foreground 212)
     if [ -n "$default" ]; then
         gum_args+=(--value "$default")
@@ -68,6 +74,10 @@ wpmcp_ui_password() {
         wpmcp_error_usage "Missing $prompt. Pass '$flag_hint' as a flag${env_var:+ or set $env_var}."
     fi
     wpmcp_require_gum
+    case "$prompt" in
+        *' ') ;;
+        *) prompt="$prompt " ;;
+    esac
     wpmcp_ui_gum input --password --prompt "$prompt" --prompt.foreground 212
 }
 
