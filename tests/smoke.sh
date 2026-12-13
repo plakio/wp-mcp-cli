@@ -30,6 +30,9 @@ if [ ! -x "$WPMCP" ]; then
     (cd "$ROOT_DIR" && ./compile.sh)
 fi
 
+# Ordinary runs auto-sync the global skill; keep this suite hermetic.
+export WPMCP_NO_SKILL=1
+
 export WPMCP_HOME="$TEST_HOME"
 rm -rf "$WPMCP_HOME"
 mkdir -p "$WPMCP_HOME"

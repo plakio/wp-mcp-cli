@@ -6,6 +6,9 @@
 #   - The installer never falls back to the main branch.
 #   - A local checkout wins over the network and matches the edited code.
 #   - A failed download exits with network_error and names the version.
+#   - A Homebrew keg layout supplies the skill locally, through the bin symlink.
+#   - Ordinary runs auto-sync the global skill when missing or stale, stay
+#     silent, respect WPMCP_NO_SKILL=1 and never break the actual command.
 #
 # SPDX-FileCopyrightText: 2026 Plak Solutions S.A.C. <info@plak.io>
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -21,6 +24,10 @@ if [ ! -x "$WPMCP" ]; then
     echo "Compiling wp-mcp.sh..."
     (cd "$ROOT_DIR" && ./compile.sh >/dev/null)
 fi
+
+# Ordinary runs auto-sync the global skill; keep the suite hermetic and let
+# the sync cases below opt back in with WPMCP_NO_SKILL=0.
+export WPMCP_NO_SKILL=1
 
 if ! command -v jq >/dev/null 2>&1; then
     echo "jq is required for the skill tests." >&2
@@ -174,6 +181,8 @@ assert_eq "local skill wins" \
     "$(cat "$HOME_DIR/.agents/skills/wp-mcp/SKILL.md")" \
     "local checkout skill"
 assert_eq "local install makes no network call" "$(wc -l < "$CURL_LOG" | tr -d ' ')" "0"
+assert_eq "global install writes the version marker" \
+    "$(cat "$HOME_DIR/.agents/skills/wp-mcp/.wp-mcp-version")" "$VERSION"
 
 # 4. An unknown target fails before downloading anything.
 : > "$CURL_LOG"
@@ -191,6 +200,122 @@ set -e
 
 assert_eq "unknown target exits 2" "$RC" "2"
 assert_eq "unknown target makes no network call" "$(wc -l < "$CURL_LOG" | tr -d ' ')" "0"
+
+# 5. A Homebrew keg supplies the skill locally, even through the bin symlink.
+KEG="$TEST_DIR/cellar/wp-mcp-cli/$VERSION"
+mkdir -p "$KEG/bin" "$KEG/share/wp-mcp-cli" "$TEST_DIR/prefix/bin"
+cp "$WPMCP" "$KEG/bin/wp-mcp"
+chmod +x "$KEG/bin/wp-mcp"
+printf '%s\n' "keg skill" > "$KEG/share/wp-mcp-cli/SKILL.md"
+ln -s "$KEG/bin/wp-mcp" "$TEST_DIR/prefix/bin/wp-mcp"
+: > "$CURL_LOG"
+
+set +e
+HOME="$HOME_DIR" \
+WPMCP_HOME="$HOME_DIR/.wp-mcp" \
+WPMCP_TEST_CURL_LOG="$CURL_LOG" \
+WPMCP_TEST_CURL_FAIL=1 \
+PATH="$FAKE_BIN:$PATH" \
+"$TEST_DIR/prefix/bin/wp-mcp" skill install global >/dev/null 2>&1
+RC=$?
+set -e
+
+assert_eq "keg install exits 0" "$RC" "0"
+assert_eq "keg skill wins offline" \
+    "$(cat "$HOME_DIR/.agents/skills/wp-mcp/SKILL.md")" \
+    "keg skill"
+assert_eq "keg install makes no network call" "$(wc -c < "$CURL_LOG" | tr -d ' ')" "0"
+
+# 6. An ordinary run auto-syncs a missing global skill, then no-ops.
+SYNC_HOME="$TEST_DIR/sync-home"
+mkdir -p "$SYNC_HOME"
+: > "$CURL_LOG"
+
+sync_version() {
+    HOME="$SYNC_HOME" \
+    WPMCP_HOME="$SYNC_HOME/.wp-mcp" \
+    WPMCP_NO_SKILL="${WPMCP_SYNC_NO_SKILL:-0}" \
+    WPMCP_TEST_CURL_LOG="$CURL_LOG" \
+    WPMCP_TEST_CURL_FAIL="${WPMCP_SYNC_CURL_FAIL:-0}" \
+    PATH="$FAKE_BIN:$PATH" \
+    "$INSTALLED_DIR/wp-mcp.sh" --json version
+}
+
+set +e
+OUT=$(sync_version 2>/dev/null)
+RC=$?
+set -e
+
+assert_eq "sync run exits 0" "$RC" "0"
+assert_contains "sync run keeps stdout clean" <(printf '%s\n' "$OUT") "\"version\":\"$VERSION\""
+assert_eq "sync installs the global skill" \
+    "$(cat "$SYNC_HOME/.agents/skills/wp-mcp/SKILL.md")" \
+    "downloaded skill"
+assert_eq "sync writes the version marker" \
+    "$(cat "$SYNC_HOME/.agents/skills/wp-mcp/.wp-mcp-version")" "$VERSION"
+assert_contains "sync downloads from the version tag" "$CURL_LOG" "$EXPECTED_URL"
+
+: > "$CURL_LOG"
+set +e
+sync_version >/dev/null 2>&1
+RC=$?
+set -e
+
+assert_eq "current skill run exits 0" "$RC" "0"
+assert_eq "current skill is not re-downloaded" "$(wc -c < "$CURL_LOG" | tr -d ' ')" "0"
+
+# 7. A stale version marker refreshes the global skill on the next run.
+printf '%s\n' "stale skill" > "$SYNC_HOME/.agents/skills/wp-mcp/SKILL.md"
+printf '%s\n' "0.0.0" > "$SYNC_HOME/.agents/skills/wp-mcp/.wp-mcp-version"
+set +e
+sync_version >/dev/null 2>&1
+RC=$?
+set -e
+
+assert_eq "stale sync exits 0" "$RC" "0"
+assert_eq "stale sync refreshes the skill" \
+    "$(cat "$SYNC_HOME/.agents/skills/wp-mcp/SKILL.md")" \
+    "downloaded skill"
+assert_eq "stale sync refreshes the marker" \
+    "$(cat "$SYNC_HOME/.agents/skills/wp-mcp/.wp-mcp-version")" "$VERSION"
+
+# 8. WPMCP_NO_SKILL=1 disables the auto-sync.
+SKIP_HOME="$TEST_DIR/skip-home"
+mkdir -p "$SKIP_HOME"
+: > "$CURL_LOG"
+set +e
+HOME="$SKIP_HOME" \
+WPMCP_HOME="$SKIP_HOME/.wp-mcp" \
+WPMCP_NO_SKILL=1 \
+WPMCP_TEST_CURL_LOG="$CURL_LOG" \
+PATH="$FAKE_BIN:$PATH" \
+"$INSTALLED_DIR/wp-mcp.sh" --json version >/dev/null 2>&1
+RC=$?
+set -e
+
+assert_eq "opt-out run exits 0" "$RC" "0"
+assert_eq "opt-out installs no skill" \
+    "$([ -f "$SKIP_HOME/.agents/skills/wp-mcp/SKILL.md" ] && echo yes || echo no)" "no"
+assert_eq "opt-out makes no network call" "$(wc -c < "$CURL_LOG" | tr -d ' ')" "0"
+
+# 9. A failed sync download never breaks the actual command.
+FAIL_HOME="$TEST_DIR/fail-home"
+mkdir -p "$FAIL_HOME"
+set +e
+OUT=$(HOME="$FAIL_HOME" \
+    WPMCP_HOME="$FAIL_HOME/.wp-mcp" \
+    WPMCP_NO_SKILL=0 \
+    WPMCP_TEST_CURL_LOG="$CURL_LOG" \
+    WPMCP_TEST_CURL_FAIL=1 \
+    PATH="$FAKE_BIN:$PATH" \
+    "$INSTALLED_DIR/wp-mcp.sh" --json version 2>/dev/null)
+RC=$?
+set -e
+
+assert_eq "failed sync still exits 0" "$RC" "0"
+assert_contains "failed sync keeps the command output" <(printf '%s\n' "$OUT") "\"version\":\"$VERSION\""
+assert_eq "failed sync installs no skill" \
+    "$([ -f "$FAIL_HOME/.agents/skills/wp-mcp/SKILL.md" ] && echo yes || echo no)" "no"
 
 echo
 echo "Results: $PASS passed, $FAIL failed"

@@ -149,7 +149,7 @@ Steps:
   1. Update WPMCP_VERSION in main
   2. Compile wp-mcp.sh
   3. Validate bash syntax
-  4. Run no-site tests (hardening, code mode, skill)
+  4. Run no-site tests (hardening, code mode, skill, installer)
   5. Commit + push
   6. Tag v$TARGET_VERSION + push
   7. Create GitHub Release$( [ "$SKIP_RELEASE" = "1" ] && echo " (skipped by --skip-release)" || true )
@@ -184,6 +184,7 @@ bash -n main shared/* commands/* compile.sh install.sh tests/*.sh wp-mcp.sh
 ./tests/hardening.sh
 ./tests/code.sh
 ./tests/skill.sh
+./tests/install.sh
 ./tests/interactive.sh
 
 # 4. Commit + push.

@@ -20,6 +20,9 @@ if [ ! -x "$WPMCP" ]; then
     (cd "$ROOT_DIR" && ./compile.sh >/dev/null)
 fi
 
+# Ordinary runs auto-sync the global skill; keep this suite hermetic.
+export WPMCP_NO_SKILL=1
+
 REAL_JQ=$(command -v jq || true)
 REAL_PHP=$(command -v php || true)
 if [ -z "$REAL_JQ" ] || [ -z "$REAL_PHP" ]; then

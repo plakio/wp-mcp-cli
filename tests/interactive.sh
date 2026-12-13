@@ -25,6 +25,9 @@ if [ ! -x "$WPMCP" ]; then
     (cd "$ROOT_DIR" && ./compile.sh >/dev/null)
 fi
 
+# Ordinary runs auto-sync the global skill; keep this suite hermetic.
+export WPMCP_NO_SKILL=1
+
 if ! command -v jq >/dev/null 2>&1; then
     echo "jq is required for the interactive tests." >&2
     exit 1

@@ -267,9 +267,14 @@ Installs the wp-mcp agent skill to the requested agent's skills directory.
 "all" installs agent-specific targets only (codex, claude-code, opencode,
 hermes, pi). Use "global" to install into ~/.agents/skills/ explicitly.
 
-The skill comes from the local checkout when the CLI runs from one; otherwise
-it is downloaded from the v<VERSION> tag, never from main, so it always
-matches this binary.
+The skill comes from the local checkout (or the Homebrew keg's share
+directory) when available; otherwise it is downloaded from the v<VERSION>
+tag, never from main, so it always matches this binary.
+
+Installing/updating the CLI also refreshes the global skill
+(~/.agents/skills/wp-mcp/): install.sh does it immediately, and other
+installs (e.g. Homebrew) sync it silently on the next wp-mcp run. Set
+WPMCP_NO_SKILL=1 to disable the automatic sync.
 HELP
             ;;
         version)
@@ -338,6 +343,7 @@ main() {
     fi
 
     if [ "$WPMCP_VERSION_REQUEST" = "1" ]; then
+        wpmcp_skill_sync_global
         wpmcp_version
         exit 0
     fi
@@ -348,6 +354,14 @@ main() {
     if [ "$#" -gt 0 ]; then
         shift
     fi
+
+    # Refresh the global agent skill when it is missing or stale for this
+    # version (see wpmcp_skill_sync_global). Help, explicit skill commands
+    # and the internal code bridge stay side-effect free.
+    case "$command" in
+        help|--help|-h|skill|__code-bridge) ;;
+        *) wpmcp_skill_sync_global ;;
+    esac
 
     case "$command" in
         auth)
@@ -3944,16 +3958,54 @@ wpmcp_skill_source_url() {
     printf 'https://raw.githubusercontent.com/plakio/wp-mcp-cli/v%s/skills/wp-mcp/SKILL.md' "$WPMCP_VERSION"
 }
 
+# Resolve a possibly symlinked script path (Homebrew links bin/wp-mcp into
+# the prefix) to the real file, so keg-relative candidates can be found.
+# Portable across GNU and BSD readlink (no `readlink -f`).
+wpmcp_skill_resolved_source() {
+    local source="${1:-}"
+    [ -n "$source" ] || return 1
+    while [ -L "$source" ]; do
+        local target
+        target=$(readlink "$source") || return 1
+        case "$target" in
+            /*) source="$target" ;;
+            *) source="$(dirname "$source")/$target" ;;
+        esac
+    done
+    printf '%s' "$source"
+}
+
 # A checkout carries the skill that matches the code being edited, including
-# unreleased versions and local changes.
+# unreleased versions and local changes. A Homebrew keg carries the skill
+# staged by the formula at ../share/wp-mcp-cli/SKILL.md (relative to the
+# keg's bin/), which matches the installed version and needs no download.
 wpmcp_skill_local_source() {
     local source="${BASH_SOURCE[0]:-}"
     [ -n "$source" ] || return 1
     local dir
     dir=$(cd "$(dirname "$source")" 2>/dev/null && pwd) || return 1
     local candidate="$dir/skills/wp-mcp/SKILL.md"
+    if [ -f "$candidate" ]; then
+        printf '%s' "$candidate"
+        return 0
+    fi
+    local resolved
+    resolved=$(wpmcp_skill_resolved_source "$dir/$(basename "$source")") || return 1
+    candidate="$(dirname "$resolved")/../share/wp-mcp-cli/SKILL.md"
     [ -f "$candidate" ] || return 1
     printf '%s' "$candidate"
+}
+
+wpmcp_skill_global_dest() {
+    printf '%s' "$HOME/.agents/skills/wp-mcp/SKILL.md"
+}
+
+# Record which CLI version the global skill was installed for. The marker
+# lets the best-effort sync on later runs tell "current" from "stale"
+# without a network round-trip.
+wpmcp_skill_write_global_marker() {
+    local dest="$1"
+    printf '%s\n' "$WPMCP_VERSION" > "$(dirname "$dest")/.wp-mcp-version"
 }
 
 wpmcp_skill_install() {
@@ -3966,7 +4018,7 @@ wpmcp_skill_install() {
         opencode)    destinations=("$HOME/.config/opencode/skills/wp-mcp/SKILL.md") ;;
         hermes)      destinations=("$HOME/.hermes/skills/wp-mcp/SKILL.md") ;;
         pi)          destinations=("$HOME/.pi/skills/wp-mcp/SKILL.md") ;;
-        global)      destinations=("$HOME/.agents/skills/wp-mcp/SKILL.md") ;;
+        global)      destinations=("$(wpmcp_skill_global_dest)") ;;
         all)
             destinations=(
                 "$HOME/.codex/skills/wp-mcp/SKILL.md"
@@ -3995,9 +4047,14 @@ wpmcp_skill_install() {
         fi
     fi
 
+    local global_dest
+    global_dest=$(wpmcp_skill_global_dest)
     local dest
     for dest in "${destinations[@]}"; do
         wpmcp_skill_install_to "$dest" "$skill_source"
+        if [ "$dest" = "$global_dest" ]; then
+            wpmcp_skill_write_global_marker "$dest"
+        fi
     done
 
     # Clean up the temp file if we created one. Avoids a RETURN trap so
@@ -4015,6 +4072,44 @@ wpmcp_skill_install_to() {
     mkdir -p "$dest_dir"
     cp "$source" "$dest"
     echo "Installed wp-mcp skill to $dest"
+}
+
+# Best-effort refresh of the global skill, run before most commands so that
+# installing or upgrading the CLI (including Homebrew, whose post_install
+# runs sandboxed with a temporary HOME and cannot write there) leaves the
+# skill matching this binary by the next run. Silent and never fatal: a
+# failed refresh must not break the command the user actually asked for.
+# Opt out with WPMCP_NO_SKILL=1.
+wpmcp_skill_sync_global() {
+    if [ "${WPMCP_NO_SKILL:-0}" = "1" ]; then
+        return 0
+    fi
+    if [ -z "${HOME:-}" ]; then
+        return 0
+    fi
+
+    local dest
+    dest=$(wpmcp_skill_global_dest)
+    local marker="$(dirname "$dest")/.wp-mcp-version"
+
+    if [ -f "$dest" ] && [ -f "$marker" ] && [ "$(cat "$marker" 2>/dev/null)" = "$WPMCP_VERSION" ]; then
+        # Current marker. From a checkout or keg, also refresh when the
+        # shipped skill content differs (unreleased local edits).
+        local local_src=""
+        if local_src=$(wpmcp_skill_local_source); then
+            if ! command -v cmp >/dev/null 2>&1; then
+                return 0
+            fi
+            cmp -s "$dest" "$local_src" && return 0
+        else
+            return 0
+        fi
+    fi
+
+    # Missing or stale: refresh in a subshell so wpmcp_error_print's exit
+    # (e.g. network_error) cannot abort the caller's command, and keep both
+    # streams clean so JSON envelopes on stdout are never polluted.
+    ( wpmcp_skill_install global ) >/dev/null 2>&1 || true
 }
 
 # Pass all script arguments to the main function.

@@ -6,6 +6,26 @@
 brew install plakio/tap/wp-mcp-cli
 ```
 
+## Global skill on install and upgrade
+
+The formula stages `skills/wp-mcp/SKILL.md` from the release tarball in the
+keg (`share/wp-mcp-cli/`). It deliberately does **not** copy it in
+`post_install`: current Homebrew runs `post_install` sandboxed with a
+temporary `HOME`, so writes to `~/.agents/skills/wp-mcp/` would land in a
+throwaway directory (and `post_install` itself is deprecated in favour of
+`post_install_steps`, which is likewise confined to the prefix).
+
+Instead, the `wp-mcp` binary syncs the global skill itself: on ordinary
+runs, when the skill is missing or its recorded version
+(`~/.agents/skills/wp-mcp/.wp-mcp-version`) does not match the running CLI,
+it installs/refreshes `~/.agents/skills/wp-mcp/SKILL.md` — from the staged
+keg copy when available (no download), otherwise from the matching release
+tag. So a `brew install`/`brew upgrade` takes effect on the next `wp-mcp`
+run; `wp-mcp skill install global` does the same thing immediately and
+explicitly. The sync is silent and best-effort — it never changes a
+command's output or exit code — and `WPMCP_NO_SKILL=1` disables it (the
+`install.sh` installer honours the same variable, plus `--no-skill`).
+
 ## Automated release flow
 
 Use `scripts/release.sh` from the `wp-mcp-cli` repository root. Only this repository needs to be cloned locally.

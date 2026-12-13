@@ -50,6 +50,17 @@ brew install plakio/tap/wp-mcp-cli
 ./install.sh --dev
 ```
 
+Installing or updating with `install.sh` (including `--dev`) also installs or
+refreshes the agent skill at the global destination,
+`~/.agents/skills/wp-mcp/SKILL.md` — the same place as
+`wp-mcp skill install global`. With Homebrew, whose `post_install` runs
+sandboxed and cannot write to your home directory, the formula stages the
+skill in the keg and the CLI syncs that global copy itself on the next run
+(and after upgrades, whenever the recorded skill version is stale). To skip
+the skill, pass `--no-skill` to `install.sh` or set `WPMCP_NO_SKILL=1`. If
+the skill cannot be installed, the binary install still succeeds and the
+installer prints how to install the skill manually.
+
 ## Quickstart
 
 ```bash
@@ -177,7 +188,7 @@ install.sh        # local installer
 docs/             # contract + code mode + homebrew maintenance
 skills/wp-mcp/    # agent skill
 guide-data/       # bundled guides
-tests/            # hardening, interactive, skill installer, code mode and live-site smoke tests
+tests/            # hardening, interactive, skill installer, installer, code mode and live-site smoke tests
 ```
 
 ## Development
@@ -188,6 +199,7 @@ bash -n main shared/*.sh commands/*
 ./tests/hardening.sh   # no site required
 ./tests/code.sh        # no site required (PHP, Python and Node clients)
 ./tests/skill.sh       # no site or network required
+./tests/install.sh     # no site required (remote cases use a fake curl)
 ./tests/interactive.sh # no site required (needs python3 for the PTY harness)
 ./tests/smoke.sh       # requires WPMCP_TEST_URL/USER/PASSWORD
 ```

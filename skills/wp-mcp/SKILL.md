@@ -41,7 +41,14 @@ brew install plakio/tap/wp-mcp-cli
 ./install.sh --dev
 ```
 
-Install this skill for your agent:
+Installing or updating the CLI also installs or refreshes this skill at the
+global destination (`~/.agents/skills/wp-mcp/SKILL.md`): `install.sh` does
+it immediately, and with Homebrew (whose install hooks cannot write to your
+home directory) the `wp-mcp` binary itself syncs the global copy on the
+next run whenever it is missing or stale. Pass `--no-skill` to `install.sh`
+or set `WPMCP_NO_SKILL=1` to skip that part.
+
+Install this skill for a specific agent, or refresh the global copy manually:
 
 ```bash
 wp-mcp skill install codex       # or claude-code, opencode, hermes, pi, global, all
