@@ -89,7 +89,7 @@ run_install_command chmod +x "$destination"
 echo "Installed wp-mcp to $destination"
 
 # Install (or refresh) the agent skill at the global destination, mirroring
-# `wp-mcp skill install global`: ~/.agents/skills/wp-mcp/SKILL.md. Keep the
+# `wp-mcp skill install`: ~/.agents/skills/wp-mcp/SKILL.md. Keep the
 # path in sync with commands/skill. A skill failure never fails the binary
 # install: warn and point at the manual command instead.
 install_global_skill() {
@@ -100,7 +100,7 @@ install_global_skill() {
 
     if [ -z "${HOME:-}" ]; then
         echo "Warning: HOME is not set; skipping wp-mcp skill installation." >&2
-        echo "Run 'wp-mcp skill install global' to install the skill later." >&2
+        echo "Run 'wp-mcp skill install' to install the skill later." >&2
         return 0
     fi
 
@@ -124,7 +124,7 @@ install_global_skill() {
                 */wp-mcp.sh) skill_url="${download_url%/wp-mcp.sh}/skills/wp-mcp/SKILL.md" ;;
                 *)
                     echo "Warning: cannot derive the skill URL from $download_url; skipping wp-mcp skill installation." >&2
-                    echo "Run 'wp-mcp skill install global' to install the skill later." >&2
+                    echo "Run 'wp-mcp skill install' to install the skill later." >&2
                     return 0
                     ;;
             esac
@@ -134,7 +134,7 @@ install_global_skill() {
         if ! curl -fsSL --max-time 30 "$skill_url" -o "$tmp" || [ ! -s "$tmp" ]; then
             rm -f "$tmp"
             echo "Warning: could not download the wp-mcp skill from $skill_url." >&2
-            echo "Run 'wp-mcp skill install global' to install the skill later." >&2
+            echo "Run 'wp-mcp skill install' to install the skill later." >&2
             return 0
         fi
         src="$tmp"
@@ -142,7 +142,7 @@ install_global_skill() {
 
     if ! mkdir -p "$(dirname "$dest")" || ! cp "$src" "$dest"; then
         echo "Warning: could not install the wp-mcp skill to $dest." >&2
-        echo "Run 'wp-mcp skill install global' to install the skill later." >&2
+        echo "Run 'wp-mcp skill install' to install the skill later." >&2
     else
         # Record the installed CLI version next to the skill so later runs
         # know it is current without re-downloading (best-effort).

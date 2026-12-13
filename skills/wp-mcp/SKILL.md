@@ -48,10 +48,10 @@ home directory) the `wp-mcp` binary itself syncs the global copy on the
 next run whenever it is missing or stale. Pass `--no-skill` to `install.sh`
 or set `WPMCP_NO_SKILL=1` to skip that part.
 
-Install this skill for a specific agent, or refresh the global copy manually:
+Refresh the global copy manually any time:
 
 ```bash
-wp-mcp skill install codex       # or claude-code, opencode, hermes, pi, global, all
+wp-mcp skill install
 ```
 
 ## Agent-friendly interface

@@ -6,6 +6,8 @@
 #   - The installer never falls back to the main branch.
 #   - A local checkout wins over the network and matches the edited code.
 #   - A failed download exits with network_error and names the version.
+#   - Bare `skill install` targets only the global destination; any
+#     argument (a legacy per-agent destination) is a usage error.
 #   - A Homebrew keg layout supplies the skill locally, through the bin symlink.
 #   - Ordinary runs auto-sync the global skill when missing or stale, stay
 #     silent, respect WPMCP_NO_SKILL=1 and never break the actual command.
@@ -125,7 +127,7 @@ install_installed() {
     WPMCP_HOME="$HOME_DIR/.wp-mcp" \
     WPMCP_TEST_CURL_LOG="$CURL_LOG" \
     PATH="$FAKE_BIN:$PATH" \
-    "$INSTALLED_DIR/wp-mcp.sh" skill install opencode
+    "$INSTALLED_DIR/wp-mcp.sh" skill install
 }
 
 echo "Running wp-mcp-cli skill installer tests"
@@ -140,13 +142,15 @@ set -e
 assert_eq "install exits 0" "$RC" "0"
 assert_contains "downloads from the version tag" "$CURL_LOG" "$EXPECTED_URL"
 assert_not_contains "does not download from main" "$CURL_LOG" "/cli/main/skills/"
-assert_contains "reports the destination" <(printf '%s\n' "$OUT") "opencode/skills/wp-mcp/SKILL.md"
+assert_contains "reports the destination" <(printf '%s\n' "$OUT") ".agents/skills/wp-mcp/SKILL.md"
 assert_eq "installed skill content" \
-    "$(cat "$HOME_DIR/.config/opencode/skills/wp-mcp/SKILL.md")" \
+    "$(cat "$HOME_DIR/.agents/skills/wp-mcp/SKILL.md")" \
     "downloaded skill"
+assert_eq "install writes the version marker" \
+    "$(cat "$HOME_DIR/.agents/skills/wp-mcp/.wp-mcp-version")" "$VERSION"
 
 # 2. A failed download is a network error that names the version.
-rm -rf "$HOME_DIR/.config"
+rm -rf "$HOME_DIR/.agents"
 : > "$CURL_LOG"
 set +e
 ERR=$(WPMCP_TEST_CURL_FAIL=1 install_installed 2>&1 >/dev/null)
@@ -156,7 +160,7 @@ set -e
 assert_eq "failed download exits 4" "$RC" "4"
 assert_contains "failed download names the version" <(printf '%s\n' "$ERR") "v$VERSION"
 assert_eq "failed download installs nothing" \
-    "$([ -f "$HOME_DIR/.config/opencode/skills/wp-mcp/SKILL.md" ] && echo yes || echo no)" "no"
+    "$([ -f "$HOME_DIR/.agents/skills/wp-mcp/SKILL.md" ] && echo yes || echo no)" "no"
 
 # 3. A checkout uses its local skill and never touches the network.
 LOCAL_DIR="$TEST_DIR/local"
@@ -172,7 +176,7 @@ WPMCP_HOME="$HOME_DIR/.wp-mcp" \
 WPMCP_TEST_CURL_LOG="$CURL_LOG" \
 WPMCP_TEST_CURL_FAIL=1 \
 PATH="$FAKE_BIN:$PATH" \
-"$LOCAL_DIR/wp-mcp.sh" skill install global >/dev/null 2>&1
+"$LOCAL_DIR/wp-mcp.sh" skill install >/dev/null 2>&1
 RC=$?
 set -e
 
@@ -184,7 +188,7 @@ assert_eq "local install makes no network call" "$(wc -l < "$CURL_LOG" | tr -d '
 assert_eq "global install writes the version marker" \
     "$(cat "$HOME_DIR/.agents/skills/wp-mcp/.wp-mcp-version")" "$VERSION"
 
-# 4. An unknown target fails before downloading anything.
+# 4. An extra argument fails before downloading anything (no destinations).
 : > "$CURL_LOG"
 set +e
 install_installed_nope() {
@@ -198,8 +202,8 @@ install_installed_nope >/dev/null 2>&1
 RC=$?
 set -e
 
-assert_eq "unknown target exits 2" "$RC" "2"
-assert_eq "unknown target makes no network call" "$(wc -l < "$CURL_LOG" | tr -d ' ')" "0"
+assert_eq "extra argument exits 2" "$RC" "2"
+assert_eq "extra argument makes no network call" "$(wc -l < "$CURL_LOG" | tr -d ' ')" "0"
 
 # 5. A Homebrew keg supplies the skill locally, even through the bin symlink.
 KEG="$TEST_DIR/cellar/wp-mcp-cli/$VERSION"
@@ -216,7 +220,7 @@ WPMCP_HOME="$HOME_DIR/.wp-mcp" \
 WPMCP_TEST_CURL_LOG="$CURL_LOG" \
 WPMCP_TEST_CURL_FAIL=1 \
 PATH="$FAKE_BIN:$PATH" \
-"$TEST_DIR/prefix/bin/wp-mcp" skill install global >/dev/null 2>&1
+"$TEST_DIR/prefix/bin/wp-mcp" skill install >/dev/null 2>&1
 RC=$?
 set -e
 

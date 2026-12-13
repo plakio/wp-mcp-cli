@@ -261,20 +261,21 @@ HELP
         skill)
             cat <<'HELP'
 Usage:
-  wp-mcp skill install [codex|claude-code|opencode|hermes|pi|global|all]
+  wp-mcp skill install
 
-Installs the wp-mcp agent skill to the requested agent's skills directory.
-"all" installs agent-specific targets only (codex, claude-code, opencode,
-hermes, pi). Use "global" to install into ~/.agents/skills/ explicitly.
+Installs (or refreshes) the wp-mcp agent skill at the global destination,
+~/.agents/skills/wp-mcp/SKILL.md, which every supported agent reads. There
+are no per-agent destinations to choose: the skill documents this exact
+CLI version, so a single auto-synced global copy is always the right one.
 
 The skill comes from the local checkout (or the Homebrew keg's share
 directory) when available; otherwise it is downloaded from the v<VERSION>
 tag, never from main, so it always matches this binary.
 
-Installing/updating the CLI also refreshes the global skill
-(~/.agents/skills/wp-mcp/): install.sh does it immediately, and other
-installs (e.g. Homebrew) sync it silently on the next wp-mcp run. Set
-WPMCP_NO_SKILL=1 to disable the automatic sync.
+Installing/updating the CLI also refreshes the global skill: install.sh
+does it immediately, and other installs (e.g. Homebrew) sync it silently
+on the next wp-mcp run when it is missing or stale. Set WPMCP_NO_SKILL=1
+to disable that automatic sync; this explicit command always installs.
 HELP
             ;;
         version)
@@ -3932,7 +3933,12 @@ wpmcp_sites_rename() {
 # SPDX-FileCopyrightText: 2026 Plak Solutions S.A.C. <info@plak.io>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# wp-mcp skill install [codex|claude-code|opencode|hermes|pi|global|all]
+# wp-mcp skill install
+# The skill installs only to the global destination (~/.agents/skills/),
+# which every supported agent reads. Per-agent copies under ~/.codex,
+# ~/.claude, ~/.config/opencode, etc. are intentionally not offered: the
+# global copy is auto-synced on ordinary runs, so extra destinations would
+# only multiply stale copies to maintain.
 
 wpmcp_skill() {
     local action="${1:-help}"
@@ -4009,29 +4015,9 @@ wpmcp_skill_write_global_marker() {
 }
 
 wpmcp_skill_install() {
-    local target="${1:-all}"
-    local -a destinations=()
-
-    case "$target" in
-        codex)       destinations=("$HOME/.codex/skills/wp-mcp/SKILL.md") ;;
-        claude-code) destinations=("$HOME/.claude/skills/wp-mcp/SKILL.md") ;;
-        opencode)    destinations=("$HOME/.config/opencode/skills/wp-mcp/SKILL.md") ;;
-        hermes)      destinations=("$HOME/.hermes/skills/wp-mcp/SKILL.md") ;;
-        pi)          destinations=("$HOME/.pi/skills/wp-mcp/SKILL.md") ;;
-        global)      destinations=("$(wpmcp_skill_global_dest)") ;;
-        all)
-            destinations=(
-                "$HOME/.codex/skills/wp-mcp/SKILL.md"
-                "$HOME/.claude/skills/wp-mcp/SKILL.md"
-                "$HOME/.config/opencode/skills/wp-mcp/SKILL.md"
-                "$HOME/.hermes/skills/wp-mcp/SKILL.md"
-                "$HOME/.pi/skills/wp-mcp/SKILL.md"
-            )
-            ;;
-        *)
-            wpmcp_error_usage "Unknown skill target: $target (expected: codex|claude-code|opencode|hermes|pi|global|all)"
-            ;;
-    esac
+    if [ "$#" -gt 0 ]; then
+        wpmcp_error_usage "skill install takes no arguments: $*"
+    fi
 
     local skill_source=""
     local skill_source_is_temp=0
@@ -4047,15 +4033,10 @@ wpmcp_skill_install() {
         fi
     fi
 
-    local global_dest
-    global_dest=$(wpmcp_skill_global_dest)
     local dest
-    for dest in "${destinations[@]}"; do
-        wpmcp_skill_install_to "$dest" "$skill_source"
-        if [ "$dest" = "$global_dest" ]; then
-            wpmcp_skill_write_global_marker "$dest"
-        fi
-    done
+    dest=$(wpmcp_skill_global_dest)
+    wpmcp_skill_install_to "$dest" "$skill_source"
+    wpmcp_skill_write_global_marker "$dest"
 
     # Clean up the temp file if we created one. Avoids a RETURN trap so
     # `set -u` does not flag the unset local at function exit.
@@ -4109,7 +4090,7 @@ wpmcp_skill_sync_global() {
     # Missing or stale: refresh in a subshell so wpmcp_error_print's exit
     # (e.g. network_error) cannot abort the caller's command, and keep both
     # streams clean so JSON envelopes on stdout are never polluted.
-    ( wpmcp_skill_install global ) >/dev/null 2>&1 || true
+    ( wpmcp_skill_install ) >/dev/null 2>&1 || true
 }
 
 # Pass all script arguments to the main function.

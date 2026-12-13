@@ -53,7 +53,7 @@ brew install plakio/tap/wp-mcp-cli
 Installing or updating with `install.sh` (including `--dev`) also installs or
 refreshes the agent skill at the global destination,
 `~/.agents/skills/wp-mcp/SKILL.md` — the same place as
-`wp-mcp skill install global`. With Homebrew, whose `post_install` runs
+`wp-mcp skill install`. With Homebrew, whose `post_install` runs
 sandboxed and cannot write to your home directory, the formula stages the
 skill in the keg and the CLI syncs that global copy itself on the next run
 (and after upgrades, whenever the recorded skill version is stale). To skip
@@ -94,7 +94,7 @@ wp-mcp run <ability> --input <json|@file|-> [--yes]
 wp-mcp code <file|-> [--dry-run|--read-only|--yes]
 
 wp-mcp doctor [--offline]                     # health checks
-wp-mcp skill install [codex|claude-code|opencode|hermes|pi|global|all]
+wp-mcp skill install                              # install/refresh the global agent skill (~/.agents/skills/)
 wp-mcp version
 ```
 

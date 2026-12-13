@@ -15,8 +15,8 @@ wp-mcp doctor
 # Authenticate to the local Plak site.
 wp-mcp auth login https://dev.localhost
 
-# Install the agent skill (one-time, per agent).
-wp-mcp skill install all
+# Install/refresh the agent skill (global; also auto-synced on runs).
+wp-mcp skill install
 ```
 
 ## Discover → Describe → Run

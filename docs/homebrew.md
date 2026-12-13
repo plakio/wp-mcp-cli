@@ -21,7 +21,7 @@ runs, when the skill is missing or its recorded version
 it installs/refreshes `~/.agents/skills/wp-mcp/SKILL.md` — from the staged
 keg copy when available (no download), otherwise from the matching release
 tag. So a `brew install`/`brew upgrade` takes effect on the next `wp-mcp`
-run; `wp-mcp skill install global` does the same thing immediately and
+run; `wp-mcp skill install` does the same thing immediately and
 explicitly. The sync is silent and best-effort — it never changes a
 command's output or exit code — and `WPMCP_NO_SKILL=1` disables it (the
 `install.sh` installer honours the same variable, plus `--no-skill`).

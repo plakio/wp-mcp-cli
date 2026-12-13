@@ -261,20 +261,21 @@ HELP
         skill)
             cat <<'HELP'
 Usage:
-  wp-mcp skill install [codex|claude-code|opencode|hermes|pi|global|all]
+  wp-mcp skill install
 
-Installs the wp-mcp agent skill to the requested agent's skills directory.
-"all" installs agent-specific targets only (codex, claude-code, opencode,
-hermes, pi). Use "global" to install into ~/.agents/skills/ explicitly.
+Installs (or refreshes) the wp-mcp agent skill at the global destination,
+~/.agents/skills/wp-mcp/SKILL.md, which every supported agent reads. There
+are no per-agent destinations to choose: the skill documents this exact
+CLI version, so a single auto-synced global copy is always the right one.
 
 The skill comes from the local checkout (or the Homebrew keg's share
 directory) when available; otherwise it is downloaded from the v<VERSION>
 tag, never from main, so it always matches this binary.
 
-Installing/updating the CLI also refreshes the global skill
-(~/.agents/skills/wp-mcp/): install.sh does it immediately, and other
-installs (e.g. Homebrew) sync it silently on the next wp-mcp run. Set
-WPMCP_NO_SKILL=1 to disable the automatic sync.
+Installing/updating the CLI also refreshes the global skill: install.sh
+does it immediately, and other installs (e.g. Homebrew) sync it silently
+on the next wp-mcp run when it is missing or stale. Set WPMCP_NO_SKILL=1
+to disable that automatic sync; this explicit command always installs.
 HELP
             ;;
         version)
